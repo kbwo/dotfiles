@@ -1,2 +1,3 @@
 cmd - 1 : open -a /Applications/Alacritty.app
+alt - 1 : open -a /Applications/Alacritty.app
 cmd - 2 : open -a /Applications/Vivaldi.app
