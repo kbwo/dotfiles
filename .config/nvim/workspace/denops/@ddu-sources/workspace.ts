@@ -39,20 +39,17 @@ async function newestFirst<T>(rows: T[], pathOf: (row: T) => string): Promise<T[
 }
 
 // Repositories inside `dirs`, searched again inside each one found.
-// `git ls-files --others --exclude-standard` prints a nested repository as one "path/" line
-// and stops there; it leaves out submodules (tracked) and what git ignores. Repositories that
-// git ignores (a repository kept in .gitignore next to its docker setup) come from the second
-// listing, which prints each ignored directory as one line without looking inside, so
-// dependency checkouts under an ignored directory (SwiftPM's .build/checkouts) stay out.
-// A worktree of a nested repository also prints a line, but its .git is a file and it is
-// shown under its repository instead.
+// `git ls-files --others --directory` prints every directory with no tracked file, ignored
+// or not, as one "path/" line without looking inside. That keeps in a repository listed in
+// .gitignore (kept next to its docker setup), and keeps out dependency checkouts deep in
+// such a directory (SwiftPM's .build/checkouts, a backed-up vendor/) and the cost of walking
+// them; the price is that a repository deeper than the first such directory is not found.
+// Submodules are tracked and do not appear. A worktree of a nested repository also prints
+// a line, but its .git is a file and it is shown under its repository instead.
 async function nestedRepos(dirs: string[]): Promise<string[]> {
   const found = (await Promise.all(dirs.map(async (dir) => {
-    const outs = await Promise.all([
-      run("git", ["-C", dir, "ls-files", "--others", "--exclude-standard"]),
-      run("git", ["-C", dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"]),
-    ]);
-    const paths = outs.join("\n").split("\n").filter((l) => l.endsWith("/")).map((l) => `${dir}/${l.slice(0, -1)}`);
+    const out = await run("git", ["-C", dir, "ls-files", "--others", "--directory"]);
+    const paths = out.split("\n").filter((l) => l.endsWith("/")).map((l) => `${dir}/${l.slice(0, -1)}`);
     const isRepo = await Promise.all(paths.map((p) =>
       Deno.stat(`${p}/.git`).then((s) => s.isDirectory, () => false)
     ));
