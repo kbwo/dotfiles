@@ -29,18 +29,28 @@ function basename(path: string): string {
   return path.replace(/\/+$/, "").split("/").pop() ?? path;
 }
 
+// Rows are listed newest first by the directory's own mtime (what `ls -lt` sorts by);
+// a directory that cannot be stat'ed goes last.
+async function newestFirst<T>(rows: T[], pathOf: (row: T) => string): Promise<T[]> {
+  const mtimes = await Promise.all(rows.map((r) =>
+    Deno.stat(pathOf(r)).then((s) => s.mtime?.getTime() ?? 0, () => 0)
+  ));
+  return rows.map((row, i) => ({ row, t: mtimes[i] })).sort((a, b) => b.t - a.t).map(({ row }) => row);
+}
+
 // `git worktree list --porcelain` prints one block per worktree, the main one first.
 // A detached worktree has no "branch" line; it is shown by its directory name.
 // A child's treePath is its repository's path segments plus one more, so ddu-ui-ff's
 // collapseItem on a child finds the repository row as its parent and closes it.
 async function worktrees(repo: string): Promise<Item<ActionData>[]> {
   const out = await run("git", ["-C", repo, "worktree", "list", "--porcelain"]);
-  return out.split("\n\n").slice(1).flatMap((block) => {
+  const items = out.split("\n\n").slice(1).flatMap((block) => {
     const path = block.match(/^worktree (.+)$/m)?.[1];
     if (!path) return [];
     const name = block.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? basename(path);
     return [{ word: `${name}  ${tilde(path)}`, action: { path }, treePath: [...repo.split("/"), path] }];
   });
+  return newestFirst(items, (item) => item.action.path);
 }
 
 export class Source extends BaseSource<Params, ActionData> {
@@ -78,7 +88,8 @@ export class Source extends BaseSource<Params, ActionData> {
               return { path, word: rel.split("/").slice(1).join("/") || rel };
             });
           const extra = sourceParams.extraRepos.map((path) => ({ path, word: tilde(path) }));
-          controller.enqueue([...ghq, ...extra].map(({ path, word }) => ({
+          const repos = await newestFirst([...ghq, ...extra], (r) => r.path);
+          controller.enqueue(repos.map(({ path, word }) => ({
             word,
             action: { path },
             isTree: true,
