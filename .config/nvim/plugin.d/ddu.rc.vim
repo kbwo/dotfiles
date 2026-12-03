@@ -119,9 +119,11 @@ function! s:ddu_my_settings() abort
     nnoremap <buffer><silent> <Leader>te
           \ <Cmd>call ddu#ui#do_action('itemAction', {'name': 'terminal'})<CR>
     " 子の worktree の行では o で親のリポジトリの行を閉じる (o の既定の
-    " expandItem は、開閉できない子の行では何もしない)。
+    " expandItem は、開閉できない子の行では何もしない)。開閉できる行かは、
+    " ツリー表示が行頭に付ける "+ " / "- " で見る。ddu#ui#get_item() は
+    " CursorMoved の後に非同期で更新されるので、移動直後だと前の行を返しうる。
     nnoremap <buffer><silent> o
-          \ <Cmd>call ddu#ui#do_action(get(ddu#ui#get_item(), 'isTree', v:false)
+          \ <Cmd>call ddu#ui#do_action(getline('.') =~# '^[+-] '
           \   ? 'expandItem' : 'collapseItem', {'mode': 'toggle'})<CR>
   endif
 endfunction
