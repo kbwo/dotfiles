@@ -95,12 +95,6 @@ autocmd FileType ddu-ff call s:ddu_my_settings()
 function! s:ddu_my_settings() abort
   nnoremap <buffer><silent> <CR>
         \ <Cmd>call ddu#ui#do_action('itemAction')<CR>
-  " workspace の一覧 (workspace-tab.rc.vim の <Leader>gw) だけ、選んだディレクトリで
-  " 新しいタブのターミナルを始めるキーを足す。
-  if get(b:, 'ddu_ui_name', '') ==# 'workspace'
-    nnoremap <buffer><silent> <Leader>te
-          \ <Cmd>call ddu#ui#do_action('itemAction', {'name': 'terminal'})<CR>
-  endif
   nnoremap <buffer><silent> <Leader>vv
         \ <Cmd>call ddu#ui#do_action('itemAction', {'params': {'command': 'vsplit'}})<CR>
   nnoremap <buffer><silent> <Leader>ss
@@ -119,6 +113,17 @@ function! s:ddu_my_settings() abort
         \ <Cmd>call ddu#ui#do_action('quit')<CR>
   nnoremap <buffer><silent> <Leader>x
         \ <Cmd>call ddu#ui#do_action('quit')<CR>
+  " workspace の一覧 (workspace-tab.rc.vim の <Leader>gw) だけのキー。
+  if get(b:, 'ddu_ui_name', '') ==# 'workspace'
+    " 選んだディレクトリで、新しいタブのターミナルを始める。
+    nnoremap <buffer><silent> <Leader>te
+          \ <Cmd>call ddu#ui#do_action('itemAction', {'name': 'terminal'})<CR>
+    " 子の worktree の行では o で親のリポジトリの行を閉じる (o の既定の
+    " expandItem は、開閉できない子の行では何もしない)。
+    nnoremap <buffer><silent> o
+          \ <Cmd>call ddu#ui#do_action(get(ddu#ui#get_item(), 'isTree', v:false)
+          \   ? 'expandItem' : 'collapseItem', {'mode': 'toggle'})<CR>
+  endif
 endfunction
 
 nmap <silent><A-p> :call StartDduNoIgnore()<CR>

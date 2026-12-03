@@ -31,13 +31,15 @@ function basename(path: string): string {
 
 // `git worktree list --porcelain` prints one block per worktree, the main one first.
 // A detached worktree has no "branch" line; it is shown by its directory name.
+// A child's treePath is its repository's path segments plus one more, so ddu-ui-ff's
+// collapseItem on a child finds the repository row as its parent and closes it.
 async function worktrees(repo: string): Promise<Item<ActionData>[]> {
   const out = await run("git", ["-C", repo, "worktree", "list", "--porcelain"]);
   return out.split("\n\n").slice(1).flatMap((block) => {
     const path = block.match(/^worktree (.+)$/m)?.[1];
     if (!path) return [];
     const name = block.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? basename(path);
-    return [{ word: `${name}  ${tilde(path)}`, action: { path }, treePath: path }];
+    return [{ word: `${name}  ${tilde(path)}`, action: { path }, treePath: [...repo.split("/"), path] }];
   });
 }
 
