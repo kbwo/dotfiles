@@ -62,7 +62,13 @@ export class Source extends BaseSource<Params, ActionData> {
           controller.enqueue(await worktrees(path));
         } else {
           const ghqRoots = (await run("ghq", ["root", "--all"])).split("\n").filter((r) => r !== "");
-          const ghq = (await run("ghq", ["list", "-p"])).split("\n").filter((p) => p !== "")
+          const ghqPaths = (await run("ghq", ["list", "-p"])).split("\n").filter((p) => p !== "");
+          // ghq also lists linked worktrees placed under its root (their .git is a file, not a
+          // directory); they belong under their repository as children, not at the top level.
+          const isRepo = await Promise.all(ghqPaths.map((p) =>
+            Deno.stat(`${p}/.git`).then((s) => s.isDirectory, () => true)
+          ));
+          const ghq = ghqPaths.filter((_, i) => isRepo[i])
             .map((path) => {
               // owner/repo: the path relative to its ghq root without the host part.
               const root = ghqRoots.find((r) => path.startsWith(r + "/"));
