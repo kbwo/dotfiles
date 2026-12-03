@@ -204,10 +204,7 @@ augroup END
 " ~/.vim/fern-toggle.vim
 function! s:git_fern() abort
   call SavePreviousBuffer()
-  " worktree-tab.rc.vim でタブに worktree が割り当てられていればそちらを
-  " 優先する。未割り当てなら従来通り git root を自動検出する。
-  let l:tab_worktree = WorktreeTabDir()
-  let l:root_dir = l:tab_worktree !=# '' ? l:tab_worktree : s:fern_find_git_root()
+  let l:root_dir = s:fern_find_git_root()
   let git_root = s:escape_fern_path(l:root_dir)
   call s:fern_without_wildignore('Fern ' . git_root . ' -reveal=% -stay')
   " fern はファイルバッファではないため base.vim の BufReadPost 等の

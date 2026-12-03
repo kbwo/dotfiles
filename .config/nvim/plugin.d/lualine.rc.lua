@@ -35,16 +35,13 @@ local custom_theme = {
 	},
 }
 -- base.vim の GetTabLabel と同じ優先順位でブランチを決める。
--- 1. タブに割り当てられた worktree (worktree-tab.rc.vim)
+-- 1. :tcd したタブ (workspace-tab.rc.vim) なら、そのタブの cwd のブランチ
 -- 2. 現在のバッファに紐づくブランチ (通常ファイルは base.vim の
 --    s:UpdateBufBranch、fern は fern.rc.vim が設定)
 -- 3. どちらも無い「No Name」バッファ向けに、cwd のブランチ
 --    (base.vim の CachedGitBranchAt でディレクトリ単位にキャッシュ済み)
 local function current_branch()
-	local branch = vim.t.worktree_branch
-	if branch == nil or branch == "" then
-		branch = vim.b.git_branch
-	end
+	local branch = vim.fn.haslocaldir(-1, 0) == 1 and vim.fn.CachedGitBranchAt(vim.fn.getcwd()) or vim.b.git_branch
 	if branch == nil or branch == "" then
 		branch = vim.fn.CachedGitBranchAt(vim.fn.getcwd())
 	end

@@ -221,19 +221,10 @@ set fixendofline
 let s:git_root_cache = ''
 let s:git_root_cwd = ''
 
-" worktree-tab.rc.vim でタブに worktree が割り当てられていればそちらを
-" 基準に git root を探し、無ければ従来通り cwd を基準にする。git worktree
-" は本体のリポジトリとは別のディレクトリにあるため、常に cwd (実際の
-" ファイルシステム上のカレントディレクトリ) を基準にしてしまうと、タブに
-" 割り当てた worktree 内のファイルに対しては、cwd 側 (メインリポジトリ)
-" の git root を基準に相対パスを計算しようとしてパスの先頭が一致せず、
-" GetGitRelativePath() の substitute() が何も置換できないまま元の絶対
-" パスをそのまま返してしまっていた。
+" git root は cwd を基準に探す。:tcd したタブ (workspace-tab.rc.vim) では
+" getcwd() がそのタブの cwd を返すので、タブの workspace の git root になる。
 function! s:GetGitRoot()
-  let l:base = WorktreeTabDir()
-  if l:base ==# ''
-    let l:base = getcwd()
-  endif
+  let l:base = getcwd()
   if s:git_root_cwd !=# l:base
     let s:git_root_cache = trim(system('git -C ' . shellescape(l:base) . ' rev-parse --show-toplevel'))
     let s:git_root_cwd = l:base
@@ -418,7 +409,7 @@ command! -nargs=+ -complete=command ShowExResult call s:show_ex_result(<q-args>)
 
 " 指定ディレクトリのカレントブランチ名を返す。取得できなければ空文字。
 " タブ/lualine のブランチ表示はここに集約し、fern.rc.vim (fern バッファへの
-" ブランチ設定) や worktree-tab.rc.vim (タブへの worktree 割り当て) からも
+" ブランチ設定) や workspace-tab.rc.vim (ターミナルのタブのラベル) からも
 " 同じ実装を使う。
 function! GitBranchAt(path) abort
   let cmd = 'git -C ' . shellescape(a:path) . ' rev-parse --abbrev-ref HEAD 2>/dev/null'
@@ -460,7 +451,7 @@ augroup GitBranchCache
 augroup END
 
 " a:hl は呼び出し元 (FileWithParent) がこのタブに使っているハイライト
-" グループ (%#TabLineSel# または %#TabLine#)。worktree バッジの直後に
+" グループ (%#TabLineSel# または %#TabLine#)。ブランチ名の印の直後に
 " これへ戻すことで、バッジの色だけを目立たせつつ残りは通常のタブ色に戻す。
 function! GetTabLabel(tabnr, hl)
   " Get the last accessed window number in the specified tab
@@ -470,22 +461,27 @@ function! GetTabLabel(tabnr, hl)
   let bufnr = buflist[winnr - 1]  " winnrは1-basedなので-1する
   let bufname = bufname(bufnr)
 
+  " ターミナルはシェルを始めたディレクトリをラベルにし (workspace-tab.rc.vim の
+  " WorkspaceTermLabel。ブランチ名もそこに含まれる)、ブランチ名の印は付けない。
+  if getbufvar(bufnr, '&buftype') ==# 'terminal'
+    return WorkspaceTermLabel(bufnr)
+  endif
+
   let filetype = getbufvar(bufnr, '&filetype', '')
   " ブランチ表示は次の優先順位で決める。
-  " 1. worktree-tab.rc.vim でこのタブに割り当てられた worktree
+  " 1. :tcd したタブ (workspace-tab.rc.vim) なら、そのタブの cwd のブランチ
   " 2. ウィンドウのバッファに紐づくブランチ (通常ファイルは s:UpdateBufBranch、
   "    fern は fern.rc.vim が設定)
   " 3. どちらも無い「No Name」タブ向けに、そのタブの cwd (getcwd(-1, tabnr) は
   "    タブを切り替えずにそのタブの実効 cwd を取れる) のブランチ
   " ファイルも fern も開いていないタブでも常に何らかのブランチが分かるように
   " するためのフォールバックチェーン。
-  let worktree_branch = gettabvar(a:tabnr, 'worktree_branch', '')
-  let branch = worktree_branch !=# '' ? worktree_branch : getbufvar(bufnr, 'git_branch', '')
+  let branch = haslocaldir(-1, a:tabnr) ? CachedGitBranchAt(getcwd(-1, a:tabnr)) : getbufvar(bufnr, 'git_branch', '')
   if branch ==# ''
     let branch = CachedGitBranchAt(getcwd(-1, a:tabnr))
   endif
   " アクティブなタブだけ目立つ色 (WorktreeTabLabel) を使い、非アクティブな
-  " タブは控えめな色 (WorktreeTabLabelInactive、いずれも worktree-tab.rc.vim
+  " タブは控えめな色 (WorktreeTabLabelInactive、いずれも workspace-tab.rc.vim
   " で定義) にして、常時表示されるバッジがタブライン全体で目立ちすぎない
   " ようにする。
   let badge_hl = a:hl ==# '%#TabLineSel#' ? '%#WorktreeTabLabel#' : '%#WorktreeTabLabelInactive#'
