@@ -43,7 +43,6 @@ async function newestFirst<T>(rows: T[], pathOf: (row: T) => string): Promise<T[
 // and stops there; it leaves out submodules (tracked) and what git ignores (dependency
 // checkouts such as SwiftPM's .build/checkouts). A worktree of a nested repository also
 // prints a line, but its .git is a file and it is shown under its repository instead.
-// A worktree whose repository was deleted makes git fail, so nothing inside it is listed.
 async function nestedRepos(dirs: string[]): Promise<string[]> {
   const found = (await Promise.all(dirs.map(async (dir) => {
     const out = await run("git", ["-C", dir, "ls-files", "--others", "--exclude-standard"]);
@@ -98,10 +97,11 @@ export class Source extends BaseSource<Params, ActionData> {
           const isRepo = await Promise.all(ghqPaths.map((p) =>
             Deno.stat(`${p}/.git`).then((s) => s.isDirectory, () => true)
           ));
-          // ghq does not look inside a repository, so repositories nested in a repository or
-          // in a worktree are found separately and shown at the top level as well.
-          const nested = await nestedRepos(ghqPaths);
-          const ghq = [...ghqPaths.filter((_, i) => isRepo[i]), ...nested]
+          // ghq does not look inside a repository, so repositories nested in one are found
+          // separately and shown at the top level as well. Worktrees are not searched: they
+          // outnumber repositories several times and made the list slow to open.
+          const repos = ghqPaths.filter((_, i) => isRepo[i]);
+          const ghq = [...repos, ...await nestedRepos(repos)]
             .map((path) => {
               // owner/repo: the path relative to its ghq root without the host part.
               const root = ghqRoots.find((r) => path.startsWith(r + "/"));
@@ -109,8 +109,8 @@ export class Source extends BaseSource<Params, ActionData> {
               return { path, word: rel.split("/").slice(1).join("/") || rel };
             });
           const extra = sourceParams.extraRepos.map((path) => ({ path, word: tilde(path) }));
-          const repos = await newestFirst([...ghq, ...extra], (r) => r.path);
-          controller.enqueue(repos.map(({ path, word }) => ({
+          const rows = await newestFirst([...ghq, ...extra], (r) => r.path);
+          controller.enqueue(rows.map(({ path, word }) => ({
             word,
             action: { path },
             isTree: true,
