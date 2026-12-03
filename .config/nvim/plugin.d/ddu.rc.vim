@@ -108,7 +108,7 @@ function! s:ddu_my_settings() abort
   nnoremap <buffer><silent> <Leader>tt
         \ <Cmd>call ddu#ui#do_action('itemAction', {'params': {'command': 'tabnew'}})<CR>
   nnoremap <buffer><silent> o
-        \ <Cmd>call ddu#ui#do_action('expandItem', {'params': {'mode': 'toggle'}})<CR>
+        \ <Cmd>call ddu#ui#do_action('expandItem', {'mode': 'toggle'})<CR>
   nnoremap <buffer><silent> p
         \ <Cmd>call ddu#ui#do_action('preview')<CR>
   nnoremap <buffer><silent> m
