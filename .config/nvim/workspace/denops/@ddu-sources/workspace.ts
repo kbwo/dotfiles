@@ -38,6 +38,24 @@ async function newestFirst<T>(rows: T[], pathOf: (row: T) => string): Promise<T[
   return rows.map((row, i) => ({ row, t: mtimes[i] })).sort((a, b) => b.t - a.t).map(({ row }) => row);
 }
 
+// Repositories inside `dirs`, searched again inside each one found.
+// `git ls-files --others --exclude-standard` prints a nested repository as one "path/" line
+// and stops there; it leaves out submodules (tracked) and what git ignores (dependency
+// checkouts such as SwiftPM's .build/checkouts). A worktree of a nested repository also
+// prints a line, but its .git is a file and it is shown under its repository instead.
+// A worktree whose repository was deleted makes git fail, so nothing inside it is listed.
+async function nestedRepos(dirs: string[]): Promise<string[]> {
+  const found = (await Promise.all(dirs.map(async (dir) => {
+    const out = await run("git", ["-C", dir, "ls-files", "--others", "--exclude-standard"]);
+    const paths = out.split("\n").filter((l) => l.endsWith("/")).map((l) => `${dir}/${l.slice(0, -1)}`);
+    const isRepo = await Promise.all(paths.map((p) =>
+      Deno.stat(`${p}/.git`).then((s) => s.isDirectory, () => false)
+    ));
+    return paths.filter((_, i) => isRepo[i]);
+  }))).flat();
+  return found.length === 0 ? [] : [...found, ...await nestedRepos(found)];
+}
+
 // `git worktree list --porcelain` prints one block per worktree, the main one first.
 // A detached worktree has no "branch" line; it is shown by its directory name.
 // A child's treePath is its repository's path segments plus one more, so ddu-ui-ff's
@@ -80,7 +98,10 @@ export class Source extends BaseSource<Params, ActionData> {
           const isRepo = await Promise.all(ghqPaths.map((p) =>
             Deno.stat(`${p}/.git`).then((s) => s.isDirectory, () => true)
           ));
-          const ghq = ghqPaths.filter((_, i) => isRepo[i])
+          // ghq does not look inside a repository, so repositories nested in a repository or
+          // in a worktree are found separately and shown at the top level as well.
+          const nested = await nestedRepos(ghqPaths);
+          const ghq = [...ghqPaths.filter((_, i) => isRepo[i]), ...nested]
             .map((path) => {
               // owner/repo: the path relative to its ghq root without the host part.
               const root = ghqRoots.find((r) => path.startsWith(r + "/"));
